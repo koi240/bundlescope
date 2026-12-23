@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BundleScope · 学术英语词块分析器</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#ffffff; --ink:#1f2733; --sub:#5b6675;
+    --line:#e3e7ec; --brand:#2f5fd0; --brand-soft:#eaf0fd;
+    --green:#1c8a56; --orange:#c96a12; --red:#c0392b;
+    --chip:#eef1f5; --mono:"Consolas","Courier New",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.55}
+  header{background:linear-gradient(120deg,#243b6b,#2f5fd0);color:#fff;padding:26px 32px}
+  header h1{font-size:24px;letter-spacing:.5px}
+  header p{opacity:.85;font-size:13px;margin-top:6px}
+  .wrap{display:flex;gap:18px;padding:18px 24px;align-items:flex-start}
+  .col-input{width:400px;flex:none;display:flex;flex-direction:column;gap:14px}
+  .col-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .card h3{font-size:14px;margin-bottom:10px;color:var(--sub);font-weight:600}
+  textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:8px;padding:10px;
+           font-family:var(--mono);font-size:12.5px;resize:vertical}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  label{font-size:12.5px;color:var(--sub)}
+  select,input[type=number]{border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:13px}
+  input[type=number]{width:70px}
+  button{border:none;border-radius:8px;padding:9px 18px;font-size:13.5px;cursor:pointer;font-weight:600}
+  .btn-primary{background:var(--brand);color:#fff}
+  .btn-primary:hover{background:#254cae}
+  .btn-ghost{background:var(--chip);color:var(--ink)}
+  .btn-ghost:hover{background:#dfe4ec}
+  .hint{font-size:12px;color:var(--sub)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+  .stat{background:var(--brand-soft);border-radius:8px;padding:10px 12px}
+  .stat .v{font-size:20px;font-weight:700;color:var(--brand)}
+  .stat .k{font-size:11.5px;color:var(--sub)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--sub);font-weight:600;position:sticky;top:0;background:var(--panel)}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#f2f6ff}
+  .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:var(--chip);color:var(--sub);white-space:nowrap}
+  .tag.s{background:#e3f0ff;color:#1d5bbf}
+  .tag.f{background:#e8f7ee;color:#157a45}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .chip{padding:3px 12px;border-radius:14px;font-size:12px;background:var(--chip);cursor:pointer;border:1px solid transparent}
+  .chip.on{background:var(--brand);color:#fff}
+  .viewer{font-family:Georgia,serif;font-size:14.5px;line-height:1.9;max-height:300px;overflow:auto;
+          background:#fbfbfd;border:1px solid var(--line);border-radius:8px;padding:14px;white-space:pre-wrap}
+  mark{background:#ffe58a;border-radius:2px;padding:0 1px}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .scroll{max-height:340px;overflow:auto}
+  .pill{font-size:11px;padding:1px 7px;border-radius:9px}
+  .pill.up{background:#fdeaea;color:var(--red)}
+  .pill.down{background:#e8f7ee;color:var(--green)}
+  footer{padding:16px 24px;color:var(--sub);font-size:12px;text-align:center}
+  .filelist{font-size:12px;color:var(--sub);margin-top:6px}
+  @media(max-width:900px){.wrap{flex-direction:column}.col-input{width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>BundleScope · 学术英语词块分析器</h1>
+  <p>Lexical Bundle Analyzer —— 提取学术文本中的高频词块（lexical bundles），自动进行结构与功能分类，并支持与学术参照语料对比</p>
+</header>
+
+<div class="wrap">
+  <!-- ========== 输入区 ========== -->
+  <div class="col-input">
+    <div class="card">
+      <h3>① 分析语料（你的作文 / 待研究文本）</h3>
+      <textarea id="srcText" placeholder="粘贴英文文本，或点击下方按钮上传 .txt 文件（可多个，每个文件视为一个文档）"></textarea>
+      <div class="row" style="margin-top:8px">
+        <input type="file" id="srcFiles" accept=".txt" multiple hidden>
+        <button class="btn-ghost" onclick="document.getElementById('srcFiles').click()">上传 .txt（可多选）</button>
+        <button class="btn-ghost" id="btnSample">载入示例</button>
+      </div>
+      <div class="filelist" id="srcFileList"></div>
+    </div>
+
+    <div class="card">
+      <h3>② 参照语料（可选：学术范文 / 目标语域）</h3>
+      <textarea id="refText" placeholder="粘贴学术范文。填入后将输出「你的文本缺失/滥用哪些词块」的对比报告"></textarea>
+    </div>
+
+    <div class="card">
+      <h3>③ 参数</h3>
+      <div class="row">
+        <label>词块长度
+          <select id="nGram">
+            <option value="3">3 词</option>
+            <option value="4" selected>4 词</option>
+            <option value="5">5 词</option>
+          </select>
+        </label>
+        <label>最低频次 <input type="number" id="minFreq" value="2" min="1"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>最少分布文档数 <input type="number" id="minRange" value="1" min="1"></label>
+        <label>显示条数 <input type="number" id="topN" value="30" min="5" max="200"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn-primary" id="btnRun">开始分析</button>
+        <button class="btn-ghost" id="btnCsv">导出结果 CSV</button>
+      </div>
+      <p class="hint" style="margin-top:8px">多文档语料建议「最低频次 ≥ 5、最少分布文档数 ≥ 2」，可排除仅出现于单一文档的偶然词块。</p>
+    </div>
+  </div>
+
+  <!-- ========== 结果区 ========== -->
+  <div class="col-main">
+    <div class="card" id="statCard" style="display:none">
+      <h3>语料概况</h3>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none">
+      <h3>词块清单（点击任意行可在原文中高亮）</h3>
+      <div class="chips" id="chips"></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>#</th><th>词块</th><th>频次</th><th>分布文档</th><th>每百万词</th><th>结构类别</th><th>功能类别</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="compareCard" style="display:none">
+      <h3>与参照语料对比</h3>
+      <div class="two-col">
+        <div>
+          <p class="hint" style="margin-bottom:6px">📕 参照语料中有、你的文本中<strong>缺失或明显偏少</strong>的学术词块（可借鉴）：</p>
+          <div class="scroll"><table><tbody id="gapBody"></tbody></table></div>
+        </div>
+        <div>
+          <p class="hint" style="margin-bottom:6px">📗 你的文本中高频、但参照语料中<strong>不出现</strong>的词块（可能偏口语化，可斟酌）：</p>
+          <div class="scroll"><table><tbody id="overBody"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="viewerCard" style="display:none">
+      <h3 id="viewerTitle">原文高亮</h3>
+      <div class="viewer" id="viewer"></div>
+    </div>
+  </div>
+</div>
+
+<footer>BundleScope · 纯前端实现，文本不上传任何服务器 · MIT License</footer>
+
+<script>
+"use strict";
+/* ================= 词块分类知识库 ================= */
+// 结构分类（参照 Biber et al. 2004 的语法分类，按优先级匹配）
+const STRUCT_RULES = [
+  [/^(in|on|at|as|for|with|by|from|to|of|due|according|because|instead|regardless)\b.*\bof$/, "介词短语 + of"],
+  [/\b\w+\s+of(\s+\w+)?$/, "名词短语 + of"],
+  [/^it\b/, "先行词 it 结构"],
+  [/\b(is|are|was|were|be|been|being)\s+\w+(ed|en)\b/, "被动 + 介词片段"],
+  [/\b(is|are|was|were|be)\s+(a|an|the|one|more|most|very|not)\b/, "系动词 be + 补足语"],
+  [/\bthat$/, "that 从句片段"],
+  [/\bto$/, "不定式 to 片段"],
+  [/\b\w+(ing)\s+(the|a|an)\b/, "V-ing 片段"],
+  [/^(the|a|an|this|that|these|those)\b/, "名词短语片段"],
+];
+// 功能分类（参照 Hyland 2008：研究导向 / 文本导向 / 参与者导向）
+const FUNC_LEXICON = {
+  // —— 研究导向：程序
+  "the purpose of the":["研究导向·程序"], "the results of the":["研究导向·程序"],
+  "the use of the":["研究导向·程序"], "the analysis of the":["研究导向·程序"],
+  "the development of the":["研究导向·程序"], "the study of the":["研究导向·程序"],
+  "the data collected from":["研究导向·程序"], "was carried out in":["研究导向·程序"],
+  // —— 研究导向：量化
+  "a large number of":["研究导向·量化"], "a number of the":["研究导向·量化"],
+  "a wide range of":["研究导向·量化"], "the number of the":["研究导向·量化"],
+  "the majority of the":["研究导向·量化"], "a total of the":["研究导向·量化"],
+  // —— 研究导向：描述/话题
+  "the size of the":["研究导向·描述"], "the structure of the":["研究导向·描述"],
+  "the nature of the":["研究导向·描述"], "the characteristics of the":["研究导向·描述"],
+  "in the field of":["研究导向·话题"], "related to the topic":["研究导向·话题"],
+  // —— 文本导向：转接
+  "on the other hand":["文本导向·转接"], "in contrast to the":["文本导向·转接"],
+  "in addition to the":["文本导向·转接"], "compared with the other":["文本导向·转接"],
+  "in comparison with the":["文本导向·转接"],
+  // —— 文本导向：结果/推论
+  "as a result of":["文本导向·结果"], "due to the fact":["文本导向·结果"],
+  "it follows that the":["文本导向·结果"], "this suggests that the":["文本导向·结果"],
+  // —— 文本导向：结构/框架
+  "as shown in fig":["文本导向·结构"], "as shown in table":["文本导向·结构"],
+  "in the following section":["文本导向·结构"], "in the next section":["文本导向·结构"],
+  "in the context of":["文本导向·框架"], "with respect to the":["文本导向·框架"],
+  "in terms of the":["文本导向·框架"], "in the case of":["文本导向·框架"],
+  "on the basis of":["文本导向·框架"], "in relation to the":["文本导向·框架"],
+  "at the same time":["文本导向·框架"],
+  // —— 参与者导向：立场
+  "it is possible that":["参与者导向·立场"], "it is clear that":["参与者导向·立场"],
+  "it is important to":["参与者导向·立场"], "it is necessary to":["参与者导向·立场"],
+  "it should be noted":["参与者导向·立场"], "it is difficult to":["参与者导向·立场"],
+  "it is likely that":["参与者导向·立场"], "there is a need":["参与者导向·立场"],
+  "it can be seen":["参与者导向·立场"], "it is possible to":["参与者导向·立场"],
+  "it is interesting to":["参与者导向·立场"],
+  // —— 参与者导向：介入
+  "it should be noted that":["参与者导向·介入"], "as can be seen":["参与者导向·介入"],
+  "it can be concluded":["参与者导向·介入"],
+};
+function classifyStruct(bundle){
+  for (const [re, label] of STRUCT_RULES) if (re.test(bundle)) return label;
+  return "其他动词短语片段";
+}
+function classifyFunc(bundle){
+  if (FUNC_LEXICON[bundle]) return FUNC_LEXICON[bundle][0];
+  if (/^it\b/.test(bundle)) return "参与者导向·立场";
+  if (/\b(number|range|majority|total|amount|proportion|percentage)\b/.test(bundle)) return "研究导向·量化";
+  if (/^(in|on|at|as)\b/.test(bundle)) return "文本导向·框架";
+  if (/\b(this|these|those)\b/.test(bundle)) return "文本导向·结构";
+  return "（低频/未归类）";
+}
+
+/* ================= 语料处理 ================= */
+const WORD_RE = /[a-zA-Z]+(?:'[a-z]+)?/g;
+function tokenize(text){
+  return (text.toLowerCase().match(WORD_RE) || []);
+}
+function ngrams(tokens, n){
+  const out = [];
+  for (let i = 0; i + n <= tokens.length; i++) out.push(tokens.slice(i, i + n).join(" "));
+  return out;
+}
+function extractBundles(docs, n, minFreq, minRange){
+  const freq = new Map(), docsOf = new Map();
+  docs.forEach((docTokens, di) => {
+    const seen = new Set();
+    for (const g of ngrams(docTokens, n)){
+      freq.set(g, (freq.get(g) || 0) + 1);
+      if (!seen.has(g)){
+        seen.add(g);
+        if (!docsOf.has(g)) docsOf.set(g, new Set());
+        docsOf.get(g).add(di);
+      }
+    }
+  });
+  const rows = [];
+  for (const [g, f] of freq){
+    const range = docsOf.get(g).size;
+    if (f >= minFreq && range >= minRange) rows.push({bundle:g, freq:f, range});
+  }
+  rows.sort((a,b) => b.freq - a.freq || b.range - a.range || a.bundle.localeCompare(b.bundle));
+  return rows;
+}
+
+/* ================= 示例文本 ================= */
+const SAMPLE_SRC = `I think the most important thing is practice. I think the most difficult part is grammar. A lot of people think English is hard. A lot of people give up too early. In my opinion the best way is reading. In my opinion the key is interest. I think the most useful skill is listening. A lot of students feel nervous when speaking. I think the key to success is practice. In my opinion the teacher should be patient. A lot of students learn words by heart. I think the most interesting way is watching movies. A lot of learners like using mobile apps. In my opinion the apps are helpful.`;
+const SAMPLE_REF = `The present study investigates the use of lexical bundles in academic writing. A large number of studies have examined formulaic language in learner corpora. A large number of researchers have focused on the frequency of these bundles. The results of the analysis indicate that native speakers employ a wide range of bundles. The results of the experiment were consistent with previous findings. A wide range of factors may account for these differences. As a result of corpus analysis, it is possible to identify recurrent patterns. As a result of these limitations, the findings should be interpreted with caution. On the other hand, second language writers tend to overuse a small set of bundles. On the other hand, the data suggest considerable individual variation. In terms of the structural classification, noun phrase bundles predominate. In terms of the functional distribution, stance bundles are relatively rare. It should be noted that the function of bundles varies across disciplines. It should be noted that the corpus is limited in size. It is clear that explicit instruction can benefit learners. It is clear that further research is needed. With respect to the pedagogical implications, the data provide valuable insights. With respect to the methodological framework, the study adopts a corpus-based approach.`;
+
+/* ================= 交互逻辑 ================= */
+let srcDocs = [];      // [{name, text}]
+let lastResult = null; // {rows, totalTokens, n}
+
+const $ = id => document.getElementById(id);
+
+$("srcFiles").addEventListener("change", async e => {
+  srcDocs = [];
+  for (const f of e.target.files){
+    srcDocs.push({name:f.name, text:await f.text()});
+  }
+  $("srcFileList").textContent = srcDocs.length
+    ? "已载入：" + srcDocs.map(d => d.name).join("、")
+    : "";
+});
+
+$("btnSample").addEventListener("click", () => {
+  $("srcText").value = SAMPLE_SRC;
+  $("refText").value = SAMPLE_REF;
+  srcDocs = [];
+  $("srcFileList").textContent = "";
+});
+
+function getSrcDocs(){
+  if (srcDocs.length) return srcDocs;
+  const t = $("srcText").value.trim();
+  return t ? [{name:"输入文本", text:t}] : [];
+}
+
+$("btnRun").addEventListener("click", () => {
+  const docs = getSrcDocs();
+  if (!docs.length){ alert("请先输入或上传待分析文本"); return; }
+  const n = +$("nGram").value, minFreq = +$("minFreq").value,
+        minRange = +$("minRange").value, topN = +$("topN").value;
+
+  const tokenized = docs.map(d => tokenize(d.text));
+  const totalTokens = tokenized.reduce((s,t) => s + t.length, 0);
+  const types = new Set(tokenized.flat()).size;
+  const rows = extractBundles(tokenized, n, minFreq, minRange);
+  lastResult = {rows, totalTokens, n, docs: tokenized};
+
+  // 统计卡片
+  const bundleTok = rows.reduce((s,r) => s + r.freq * n, 0);
+  $("stats").innerHTML = [
+    [docs.length, "文档数"], [totalTokens, "总词数 (tokens)"],
+    [types, "词形数 (types)"], [(types/totalTokens).toFixed(3), "类符/形符比 TTR"],
+    [rows.length, "词块种数"], [(100*bundleTok/totalTokens).toFixed(1) + "%", "词块覆盖率"],
+  ].map(([v,k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  $("statCard").style.display = "";
+
+  // 类别筛选 chips
+  const cats = ["全部", ...new Set(rows.slice(0, topN).map(r => classifyFunc(r.bundle)))];
+  $("chips").innerHTML = cats.map((c,i) =>
+    `<span class="chip${i===0?" on":""}" data-cat="${c}">${c}</span>`).join("");
+  document.querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach(x => x.classList.remove("on"));
+    ch.classList.add("on");
+    renderTable(ch.dataset.cat, topN, totalTokens);
+  }));
+
+  renderTable("全部", topN, totalTokens);
+  $("resultCard").style.display = "";
+
+  // 对比
+  const ref = $("refText").value.trim();
+  if (ref){
+    const refTok = [tokenize(ref)];
+    const refRows = extractBundles(refTok, n, 2, 1);
+    const refMap = new Map(refRows.map(r => [r.bundle, r.freq]));
+    const mineMap = new Map(rows.map(r => [r.bundle, r.freq]));
+    const gaps = refRows.filter(r => !mineMap.has(r.bundle)).slice(0, 15);
+    const over = rows.filter(r => !refMap.has(r.bundle)).slice(0, 15);
+    $("gapBody").innerHTML = gaps.map(r =>
+      `<tr><td>${r.bundle}</td><td><span class="tag f">${classifyFunc(r.bundle)}</span></td></tr>`).join("") || `<tr><td class="hint">没有明显缺口 👍</td></tr>`;
+    $("overBody").innerHTML = over.map(r =>
+      `<tr><td>${r.bundle}</td><td>${r.freq}</td></tr>`).join("") || `<tr><td class="hint">没有异常高频词块 👍</td></tr>`;
+    $("compareCard").style.display = "";
+  } else {
+    $("compareCard").style.display = "none";
+  }
+});
+
+function renderTable(cat, topN, totalTokens){
+  const rows = lastResult.rows.filter(r => cat === "全部" || classifyFunc(r.bundle) === cat).slice(0, topN);
+  $("tbody").innerHTML = rows.map((r,i) =>
+    `<tr data-b="${r.bundle}"><td>${i+1}</td><td><b>${r.bundle}</b></td><td>${r.freq}</td><td>${r.range}</td>
+     <td>${(r.freq/totalTokens*1e6).toFixed(0)}</td>
+     <td><span class="tag s">${classifyStruct(r.bundle)}</span></td>
+     <td><span class="tag f">${classifyFunc(r.bundle)}</span></td></tr>`).join("");
+  document.querySelectorAll("#tbody tr").forEach(tr =>
+    tr.addEventListener("click", () => highlight(tr.dataset.b)));
+}
+
+function highlight(bundle){
+  const text = srcDocs.length ? srcDocs.map(d => d.text).join("\n\n") : $("srcText").value;
+  const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const pat = new RegExp("\\b(" + bundle.split(" ").map(w =>
+    w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+") + ")\\b", "gi");
+  $("viewer").innerHTML = esc(text).replace(pat, "<mark>$1</mark>");
+  $("viewerTitle").textContent = `原文高亮：${bundle}`;
+  $("viewerCard").style.display = "";
+  $("viewerCard").scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+
+$("btnCsv").addEventListener("click", () => {
+  if (!lastResult){ alert("请先运行分析"); return; }
+  const head = "bundle,freq,range,per_million,structure,function\n";
+  const body = lastResult.rows.map(r =>
+    [r.bundle, r.freq, r.range, (r.freq/lastResult.totalTokens*1e6).toFixed(0),
+     classifyStruct(r.bundle), classifyFunc(r.bundle)]
+    .map(x => `"${x}"`).join(",")).join("\n");
+  const blob = new Blob(["﻿" + head + body], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "bundles.csv";
+  a.click();
+});
+</script>
+</body>
+</html>
